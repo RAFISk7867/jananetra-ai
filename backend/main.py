@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -26,18 +27,23 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    logger.info("Initializing Jananetra AI database and model registry...")
+    logger.info("Initializing Jananetra AI database...")
     init_db()
-    registry = get_model_registry()
-    db = SessionLocal()
-    try:
-        for adapter in registry.all_adapters():
-            cfg = db.query(ModelConfig).filter(ModelConfig.model_key == adapter.model_key).first()
-            if cfg is not None:
-                cfg.parameter_count = adapter.parameter_count
-        db.commit()
-    finally:
-        db.close()
+    lazy_models = os.getenv("LAZY_MODEL_LOADING", "false").lower() == "true" or settings.app_env == "production"
+    if lazy_models:
+        logger.info("Skipping eager PyTorch model loading (low-memory production mode).")
+    else:
+        logger.info("Eagerly initializing PyTorch model registry...")
+        registry = get_model_registry()
+        db = SessionLocal()
+        try:
+            for adapter in registry.all_adapters():
+                cfg = db.query(ModelConfig).filter(ModelConfig.model_key == adapter.model_key).first()
+                if cfg is not None:
+                    cfg.parameter_count = adapter.parameter_count
+            db.commit()
+        finally:
+            db.close()
     yield
     logger.info("Shutting down Jananetra AI backend.")
 
@@ -72,6 +78,14 @@ app.include_router(analytics.router)
 
 @app.get("/api/health", tags=["System"])
 def health_check() -> dict:
+    lazy_models = os.getenv("LAZY_MODEL_LOADING", "false").lower() == "true" or settings.app_env == "production"
+    if lazy_models:
+        return {
+            "status": "healthy",
+            "service": settings.app_name,
+            "environment": settings.app_env,
+            "lazy_model_loading": True,
+        }
     registry = get_model_registry()
     model_states = {a.model_key: a.weights_loaded for a in registry.all_adapters()}
     return {
