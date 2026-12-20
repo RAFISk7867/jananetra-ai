@@ -42,8 +42,9 @@ datasets/raw/*
 datasets/processed/*
 !datasets/.gitkeep
 
-# IDE & OS
+# IDE, OS & Local Paper Drafts
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+paper/
