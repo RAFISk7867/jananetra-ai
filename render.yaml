@@ -1,0 +1,36 @@
+# Jananetra AI — Render Blueprint (Independent from GitHub Pages Portfolio)
+# Deploy via: https://dashboard.render.com -> New -> Blueprint -> Connect RAFISk7867/jananetra-ai
+
+services:
+  # 1) React + Vite Static Frontend (Zero conflict with rafisk7867.github.io)
+  - type: web
+    name: jananetra-ai-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false # Set to your deployed backend URL (e.g., https://jananetra-ai-api.onrender.com)
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  # 2) Python FastAPI App & Inference Backend
+  - type: web
+    name: jananetra-ai-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.5
+      - key: APP_ENV
+        value: production
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false # Set to https://jananetra-ai-frontend.onrender.com

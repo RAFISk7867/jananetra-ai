@@ -1,0 +1,30 @@
+# Jananetra AI — Backend & Computer Vision Dependencies
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.9.0
+pydantic-settings>=2.5.0
+email-validator>=2.2.0
+python-multipart>=0.0.12
+
+# Database & Migrations
+SQLAlchemy>=2.0.35
+psycopg[binary]>=3.2.0; platform_system != "Windows"
+
+# Authentication & Security
+PyJWT>=2.9.0
+bcrypt>=4.2.0
+python-dotenv>=1.0.1
+
+# Computer Vision & Deep Learning
+torch>=2.4.0
+torchvision>=0.19.0
+opencv-python-headless>=4.10.0
+numpy>=1.26.0
+pillow>=10.3.0
+scipy>=1.13.0
+scikit-learn>=1.5.0
+PyYAML>=6.0.2
+
+# Testing
+pytest>=8.3.0
+httpx>=0.27.0

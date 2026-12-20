@@ -1,0 +1,23 @@
+# Jananetra AI — Post-Larval Shrimp Dataset Configuration (YOLO format)
+# Update `path` once the genuine PL-Detection dataset is downloaded.
+# Primary candidate: https://universe.roboflow.com/saijaswanthbehara/pl-detection-gktye/dataset/1
+# Secondary candidate: https://universe.roboflow.com/teramina/pl-detection/dataset/1
+
+path: ./datasets/shrimp_pl
+train: train/images
+val: valid/images
+test: test/images
+
+nc: 1
+names:
+  0: shrimp
+
+source:
+  primary_url: https://universe.roboflow.com/saijaswanthbehara/pl-detection-gktye/dataset/1
+  secondary_url: https://universe.roboflow.com/teramina/pl-detection/dataset/1
+  expected_reference_count: 3837
+  expected_splits:
+    train: 2688
+    val: 772
+    test: 377
+  license_note: "Verify exact license inside the downloaded dataset README.roboflow.txt"

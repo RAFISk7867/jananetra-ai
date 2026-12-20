@@ -1,0 +1,61 @@
+version: "3.9"
+
+services:
+  mongodb:
+    image: mongo:7.0
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  ml_service:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile.ml_service
+    restart: unless-stopped
+    environment:
+      - ML_INTERNAL_API_KEY=${ML_INTERNAL_API_KEY:-change-me-internal-key}
+      - INFERENCE_DEVICE=${INFERENCE_DEVICE:-auto}
+    volumes:
+      - ../models:/app/models
+      - ../results:/app/results
+      - ../uploads:/app/uploads
+      - ../datasets:/app/datasets
+    ports:
+      - "8001:8001"
+
+  node_backend:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile.node_backend
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+      - ml_service
+    environment:
+      - PORT=5000
+      - MONGODB_URI=mongodb://mongodb:27017/jananetra_ai
+      - ML_SERVICE_URL=http://ml_service:8001
+      - ML_INTERNAL_API_KEY=${ML_INTERNAL_API_KEY:-change-me-internal-key}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-change-me-strong-secret}
+      - CORS_ORIGINS=http://localhost:5173,http://localhost:80
+    volumes:
+      - ../uploads:/app/uploads
+      - ../results:/app/results
+      - ../datasets:/app/datasets
+    ports:
+      - "5000:5000"
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile.frontend
+    restart: unless-stopped
+    depends_on:
+      - node_backend
+    ports:
+      - "80:80"
+
+volumes:
+  mongo_data:

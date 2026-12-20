@@ -1,0 +1,112 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: "Inter", system-ui, sans-serif;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  }
+}
+
+@keyframes shrimp-spin-360 {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbital-counter-spin {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes water-ripple {
+  0% {
+    transform: scale(0.78);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+.animate-shrimp-rotate {
+  animation: shrimp-spin-360 3.2s linear infinite;
+}
+
+.animate-orbital-ring {
+  animation: orbital-counter-spin 5.5s linear infinite;
+}
+
+.animate-water-ripple {
+  animation: water-ripple 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-water-ripple-delayed {
+  animation: water-ripple 2.4s cubic-bezier(0.22, 1, 0.36, 1) 1.2s infinite;
+}
+
+@keyframes volumetric-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(18deg);
+    opacity: 0.16;
+  }
+  50% {
+    transform: translate3d(28px, 12px, 0) rotate(22deg);
+    opacity: 0.28;
+  }
+}
+
+.volumetric-ray {
+  position: absolute;
+  width: 240px;
+  height: 155%;
+  background: linear-gradient(
+    180deg,
+    rgba(103, 232, 249, 0.28) 0%,
+    rgba(45, 212, 191, 0.08) 45%,
+    transparent 85%
+  );
+  filter: blur(22px);
+  transform: rotate(18deg);
+  animation: volumetric-drift 12s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.volumetric-ray-delayed {
+  animation-delay: 4.5s;
+  animation-duration: 15s;
+}
+
+.scientific-grid-bg {
+  background-image:
+    linear-gradient(rgba(103, 232, 249, 0.45) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(103, 232, 249, 0.45) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shrimp-rotate,
+  .animate-orbital-ring,
+  .animate-water-ripple,
+  .animate-water-ripple-delayed,
+  .volumetric-ray,
+  .volumetric-ray-delayed {
+    animation: none !important;
+  }
+}

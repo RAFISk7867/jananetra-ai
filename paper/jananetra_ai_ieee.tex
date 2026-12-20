@@ -1,0 +1,185 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Jananetra AI: Dual-Attention Deep Learning, Transformer Benchmarking, and Explainable Deployment for Post-Larval Shrimp Detection and Counting}
+
+\author{\IEEEauthorblockN{Shaik Rafi}
+\IEEEauthorblockA{\textit{Department of Artificial Intelligence and Data Science} \\
+\textit{Final-Year B.Tech Major Project} \\
+Email: author@example.edu}
+}
+
+\maketitle
+
+\begin{abstract}
+Accurate counting of post-larval (PL) shrimp is critical for feed budgeting, stocking density calibration, and economic transparency in commercial aquaculture hatcheries. Manual visual counting is labor-intensive, error-prone, and difficult to scale when larvae are tiny, translucent, and densely clustered. This paper presents \textbf{Jananetra AI}, an end-to-end, research-oriented deep-learning computer vision platform integrating dataset verification, custom object-detection architectures, real GPU training, held-out test benchmarking, EigenCAM spatial explainability, and full-stack web deployment. On the verified public \textit{PL-Detection} dataset (3,837 images, 146,583 bounding boxes; 2,688 train / 772 validation / 377 test; uniform $640\times640$ resolution; median box area ratio $0.000742$; up to 300 shrimp per image), we train and evaluate three PyTorch architectures on a Tesla T4 GPU for 17 epochs under a unified pipeline: a standard CNN-FPN baseline (\textit{BaselineConvFPN}, 3.45M parameters), a dual channel--spatial attention detector with a high-resolution P2/P3/P4 neck (\textit{YOLOv12-DualAttn}, 7.72M parameters), and a shifted-window convolution--transformer detector (\textit{RT-DETR-SwinDConv}, 4.93M parameters). On the 377-image held-out test set (13,578 ground-truth boxes, $\text{conf}=0.35$, $\text{IoU}=0.45$), \textit{YOLOv12-DualAttn} achieves the highest detection quality with \textbf{mAP@0.50 = 0.9462} (+0.71 percentage points over baseline), \textbf{mAP@0.50:0.95 = 0.6267} (+2.19 pp over baseline), and \textbf{Recall = 0.9844} (212 false negatives vs.\ 305 for baseline), running at 26.90~FPS on Tesla T4. \textit{BaselineConvFPN} achieves higher raw throughput (36.18~FPS), F1 (0.8796), and lower count MAE (8.069 vs.\ 9.6233) at the fixed operating threshold. We also transparently report an instructive negative result: \textit{RT-DETR-SwinDConv} trained from scratch without pretraining, optimal Hungarian matching, GIoU loss, or sufficient query capacity ($Q=150 < 300$ max density) severely under-converges (mAP@0.50 = 0.0003). Finally, we demonstrate EigenCAM SVD explainability, qualitative out-of-distribution negative-control behavior, and a production-ready React, Node.js/Express, MongoDB, and FastAPI web system.
+\end{abstract}
+
+\begin{IEEEkeywords}
+aquaculture computer vision, post-larval shrimp detection, automated counting, dual attention, RT-DETR, EigenCAM, small object detection, deep learning
+\end{IEEEkeywords}
+
+\section{Introduction}
+Commercial shrimp farming depends heavily on accurate enumeration of post-larval (PL) \textit{Penaeus vannamei} and related species prior to pond stocking. Under- or over-estimation directly impacts stocking density, survival rates, feed conversion ratio (FCR), and financial settlement between hatcheries and farmers. Traditional manual counting from white sampling trays is slow, subjective, and prone to human fatigue, particularly at high larval densities.
+
+Deep-learning object detection offers a compelling alternative, yet PL shrimp imagery poses distinctive computer vision challenges:
+\begin{enumerate}
+    \item \textbf{Extreme Small-Object Scale:} In our audited dataset, the median bounding-box area occupies only $0.0742\%$ of a $640\times640$ frame (approximately $17\times17$ pixels).
+    \item \textbf{High Object Density:} Individual images contain up to 300 larvae (mean 38.2 per image), creating frequent overlap and occlusion.
+    \item \textbf{Low Contrast and Translucency:} Larvae are semi-transparent against variable water turbidity and specular glare.
+    \item \textbf{Research Reproducibility:} Prototype demonstrations often omit dataset leakage audits, fair baseline comparisons, negative results, or end-to-end deployment validation.
+\end{enumerate}
+
+To address these gaps, we design, train, rigorously evaluate, and deploy \textbf{Jananetra AI}. Our concrete contributions are:
+\begin{itemize}
+    \item An automated \textbf{dataset verification pipeline} auditing pairing, annotation bounds, corrupt files, perceptual duplicates, and cross-split leakage across all 3,837 images and 146,583 labels.
+    \item A controlled \textbf{three-model PyTorch benchmark} comparing \textit{BaselineConvFPN} (no attention), \textit{YOLOv12-DualAttn} (channel--spatial dual attention + high-resolution P2/P3/P4 neck), and \textit{RT-DETR-SwinDConv} (shifted-window attention + depthwise separable convolutions + transformer decoder).
+    \item \textbf{Honest empirical reporting} on 377 unseen test images (13,578 ground-truth instances), including both positive localization gains and a root-cause diagnosis of transformer under-convergence under limited epochs and query capacity.
+    \item An integrated \textbf{full-stack web application} connecting a React/TypeScript/Framer Motion frontend, a Node.js/Express/MongoDB persistence gateway, and a Python FastAPI ML microservice supporting live detection, EigenCAM SVD explainability, and automated PDF/CSV reporting.
+\end{itemize}
+
+\section{Related Work}
+Single-stage anchor-free object detectors from the YOLO family~\cite{redmon2016yolo,glenn2023yolov8} are widely adopted for real-time agricultural and aquaculture counting because of their strong speed--accuracy trade-off. Feature Pyramid Networks (FPN)~\cite{lin2017fpn} and bi-directional multi-scale fusion help retain fine spatial cues necessary for small targets. Attention mechanisms such as CBAM~\cite{woo2018cbam} sequentially combine channel and spatial weighting to suppress background noise and emphasize faint foreground silhouettes.
+
+End-to-end detection transformers, pioneered by DETR~\cite{carion2020detr} and accelerated by RT-DETR~\cite{zhao2024rtdetr}, remove non-maximum suppression (NMS) via bipartite set prediction. Meanwhile, hierarchical shifted-window attention (Swin Transformer~\cite{liu2021swin}) improves local inductive bias for dense visual tasks. For interpretability, EigenCAM~\cite{muhammad2020eigencam} derives class-agnostic spatial saliency maps via the principal singular vector of convolutional feature activations, enabling inspection of object detectors without backpropagating class gradients.
+
+\section{Dataset Verification and Preprocessing}
+We acquired Version~1 of the publicly available \textit{PL-Detection} dataset from Roboflow Universe~\cite{pldetection_ds} (CC BY~4.0). Before training, seven automated scripts executed strict integrity checks (Table~\ref{tab:dataset}):
+\begin{itemize}
+    \item \textbf{Pairing \& Integrity:} All 3,837 images have corresponding YOLO label files (0 missing, 0 orphan, 0 empty, 0 corrupt images, and 0 out-of-range boxes).
+    \item \textbf{Annotations \& Scale:} 146,583 valid bounding boxes belonging to a single class (\texttt{shrimp}, ID~0). Image dimensions are uniformly $640\times640$. Mean density is 38.2 shrimp/image (min 1, max 300), and median box area ratio is $0.000742$.
+    \item \textbf{Duplicate \& Leakage Audit:} SHA-256 hashing detected 0 exact duplicate groups and 0 exact cross-split leakages. Perceptual difference hashing (dHash) flagged 1 near-duplicate group spanning splits, transparently recorded as a minor dataset limitation.
+    \item \textbf{Absence of Negative Images:} Because 0 empty-label files exist, the model receives no explicit negative background supervision during training.
+\end{itemize}
+
+\begin{table}[htbp]
+\caption{Verified PL-Detection Dataset Split Composition}
+\begin{center}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Split} & \textbf{Images} & \textbf{Labels} & \textbf{Corrupt / Invalid} & \textbf{Empty} \\
+\midrule
+Train & 2,688 & 2,688 & 0 / 0 & 0 \\
+Validation & 772 & 772 & 0 / 0 & 0 \\
+Test (held-out) & 377 & 377 & 0 / 0 & 0 \\
+\midrule
+\textbf{Total} & \textbf{3,837} & \textbf{3,837} & \textbf{0 / 0} & \textbf{0} \\
+\bottomrule
+\end{tabular}
+\label{tab:dataset}
+\end{center}
+\end{table}
+
+At inference time, an optional aquaculture contrast-enhancement stage applies CLAHE in the CIE-LAB color space to accentuate translucent larval bodies, followed by optional overlapping $640\times640$ tiling merged with class-aware NMS.
+
+\section{Proposed Architectures}
+All three architectures are implemented natively in PyTorch with transparent, inspectable modules (Table~\ref{tab:arch}).
+
+\begin{table}[htbp]
+\caption{Architecture Summary and Verified Parameter Counts}
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+\textbf{Model} & \textbf{Parameters} & \textbf{EigenCAM Target} \\
+\midrule
+BaselineConvFPN & 3,448,559 & \texttt{fpn.p3\_out} \\
+YOLOv12-DualAttn & 7,715,955 & \texttt{neck.p3\_out} \\
+RT-DETR-SwinDConv & 4,926,560 & \texttt{encoder.ccff\_p3} \\
+\bottomrule
+\end{tabular}
+\label{tab:arch}
+\end{center}
+\end{table}
+
+\subsection{BaselineConvFPN (Experimental Control)}
+\textit{BaselineConvFPN} is a standard Conv--BN--SiLU backbone with a top-down FPN outputting strides $(4,8,16)$ and a decoupled anchor-free detection head predicting class logits and \texttt{softplus} $(l,t,r,b)$ box distances. It deliberately omits all attention and transformer modules to serve as a controlled ablation baseline.
+
+\subsection{YOLOv12-DualAttn (Proposed Model A)}
+Built with residual ELAN-inspired aggregation stages (\texttt{RELANAttnStage}), \textit{YOLOv12-DualAttn} inserts a \texttt{DualAttentionBlock} at every backbone and neck stage. Given feature map $\mathbf{X} \in \mathbb{R}^{C\times H\times W}$, channel attention aggregates global average and max descriptors through a shared MLP:
+\begin{equation}
+\mathbf{M}_c(\mathbf{X}) = \sigma\!\left(\text{MLP}(\text{GAP}(\mathbf{X})) + \text{MLP}(\text{GMP}(\mathbf{X}))\right), \quad \mathbf{X}_c = \mathbf{X} \odot \mathbf{M}_c(\mathbf{X}).
+\end{equation}
+Spatial area attention then computes channel-wise mean and max projections passed through a $7\times7$ convolution:
+\begin{equation}
+\mathbf{M}_s(\mathbf{X}_c) = \sigma\!\left(\text{BN}\!\left(\text{Conv}_{7\times7}([\mu(\mathbf{X}_c); \max(\mathbf{X}_c)])\right)\right), \quad \mathbf{X}_s = \mathbf{X}_c \odot \mathbf{M}_s(\mathbf{X}_c).
+\end{equation}
+A depthwise $3\times3$ local mixing convolution and residual projection produce $\mathbf{Y} = \text{Proj}(\mathbf{X} + \text{DWConv}_{3\times3}(\mathbf{X}_s))$. Features feed into a bi-directional top-down and bottom-up \texttt{SmallObjectDualAttnNeck} preserving high-resolution P2 (stride 4), P3 (stride 8), and P4 (stride 16) representations for sub-20-pixel larvae.
+
+\subsection{RT-DETR-SwinDConv (Proposed Model B)}
+\textit{RT-DETR-SwinDConv} replaces standard CNN stages with \texttt{SwinDConvBlock} modules combining depthwise separable $3\times3$ convolutions with local non-shifted and cyclic-shifted windowed multi-head self-attention (window size 8; cyclic roll without border masking in this prototype). A hybrid encoder applies AIFI intra-scale transformer encoding on S5 followed by CCFF cross-scale fusion, feeding $Q=150$ learnable object queries into a 3-layer transformer decoder for NMS-free set prediction.
+
+\section{Experimental Setup}
+All three models were trained on a Google Colab **NVIDIA Tesla T4 GPU** (\texttt{PyTorch 2.14.1+cu130}) using the AdamW optimizer (weight decay $10^{-4}$), cosine annealing learning-rate schedule, gradient clipping ($\|\mathbf{g}\|_2 \le 10$), image resolution $640\times640$, random seed $42$, and $17$ epochs. To eliminate GPU--CPU synchronization stalls caused by per-box Python indexing on dense scenes, the multi-scale grid target assignment in the focal BCE + L1 loss was vectorized. Checkpoints were saved strictly when epoch training loss improved.
+
+\begin{itemize}
+    \item \textbf{BaselineConvFPN} (\texttt{exp-7384112b4f}): batch size 16, LR $10^{-3}$, duration 2,081.98~s (34~m 42~s), loss $0.55586 \rightarrow 0.17110$ ($-69.2\%$).
+    \item \textbf{YOLOv12-DualAttn} (\texttt{exp-59655456df}): batch size 16, LR $10^{-3}$, duration 2,599.70~s (43~m 20~s), loss $0.54287 \rightarrow 0.16315$ ($-69.9\%$).
+    \item \textbf{RT-DETR-SwinDConv}: batch size 8, LR $5\times10^{-4}$, best checkpoint preserved automatically at \textbf{Epoch~12} (loss $0.76728$; epochs 13--17 drifted to $0.80318$).
+\end{itemize}
+Note that \textit{RT-DETR-SwinDConv} uses a bipartite set-matching loss rather than the dense focal BCE + L1 loss; therefore, raw training losses are not directly comparable across loss families.
+
+\section{Results and Analysis}
+\subsection{Held-Out Test Set Benchmark}
+All three checkpoints were evaluated on the identical 377-image held-out test set containing 13,578 ground-truth bounding boxes at $\text{conf}=0.35$ and $\text{IoU}=0.45$ (Table~\ref{tab:results}).
+
+\begin{table*}[htbp]
+\caption{Held-Out Test Set Performance (377 Images, 13,578 Ground-Truth Boxes, Tesla T4 GPU)}
+\begin{center}
+\begin{tabular}{lccccccccccc}
+\toprule
+\textbf{Model} & \textbf{Prec.} & \textbf{Recall} & \textbf{F1} & \textbf{mAP@0.50} & \textbf{mAP@0.50:0.95} & \textbf{TP} & \textbf{FP} & \textbf{FN} & \textbf{MAE} & \textbf{RMSE} & \textbf{FPS (T4)} \\
+\midrule
+BaselineConvFPN & \textbf{0.7996} & 0.9775 & \textbf{0.8796} & 0.9391 & 0.6048 & 13,273 & \textbf{3,327} & 305 & \textbf{8.069} & \textbf{12.295} & \textbf{36.18} \\
+YOLOv12-DualAttn & 0.7775 & \textbf{0.9844} & 0.8688 & \textbf{0.9462} & \textbf{0.6267} & \textbf{13,366} & 3,826 & \textbf{212} & 9.6233 & 15.660 & 26.90 \\
+RT-DETR-SwinDConv & 0.0095 & 0.0201 & 0.0129 & 0.0003 & 0.0000 & 273 & 28,532 & 13,305 & 44.9098 & 58.0026 & 26.90 \\
+\bottomrule
+\end{tabular}
+\label{tab:results}
+\end{center}
+\end{table*}
+
+\textbf{YOLOv12-DualAttn vs.\ BaselineConvFPN:} Adding dual channel--spatial attention and the bi-directional P2/P3/P4 neck improves \textbf{mAP@0.50} by $+0.71$~pp ($0.9462$ vs.\ $0.9391$) and \textbf{mAP@0.50:0.95} by $+2.19$~pp ($0.6267$ vs.\ $0.6048$), confirming sharper bounding-box localization on tiny translucent larvae. Recall rises to $0.9844$, lowering missed detections from 305 to 212 ($-30.5\%$ false negatives). At the fixed $\text{conf}=0.35$ threshold, \textit{BaselineConvFPN} records higher F1 ($0.8796$), lower count MAE ($8.069$), and faster GPU inference ($36.18$~FPS, 27.64~ms/image vs.\ 37.17~ms/image for \textit{YOLOv12-DualAttn}).
+
+\textbf{Root-Cause Diagnosis of RT-DETR-SwinDConv:} The transformer detector severely under-converged ($\text{mAP@0.50}=0.0003$, 28,532 false positives). Three verified engineering factors explain this negative result:
+\begin{enumerate}
+    \item \textbf{Query Capacity Bottleneck:} Images in \textit{PL-Detection} contain up to 300 shrimp, whereas the decoder allocates only $Q=150$ queries, making complete recall mathematically impossible in the densest scenes.
+    \item \textbf{Simplified Matching Loss:} Greedy L1 assignment without optimal Hungarian matching, GIoU loss, Varifocal classification loss, or auxiliary intermediate decoder losses weakens convergence.
+    \item \textbf{Training Budget:} Randomly initialized transformer architectures typically require 100--300 epochs with ImageNet pretraining, whereas our budget was 17 epochs from scratch.
+\end{enumerate}
+
+\subsection{Qualitative Scale-Shift and Negative-Control Tests}
+In live application testing on a zoomed-in macro larva photo containing large whole shrimp (far larger than the dataset's $0.0742\%$ median box ratio), \textit{YOLOv12-DualAttn} predicted 167 sub-object detections with tiling enabled (mean confidence 79.5\%, 2,551.6~ms CPU) and 57 detections with tiling disabled (mean confidence 90.9\%, 425.3~ms CPU), illustrating expected scale/domain shift when input magnification differs from overhead hatchery trays. Conversely, on a non-shrimp negative-control image (a blue tablet blister pack containing 15 tablets), the detector flagged \textbf{0 tablets} and emitted only 2 low-confidence border artifacts (mean confidence 55.7\%, including a $3\times9$~px corner sliver), confirming sensitivity to real larval visual features while highlighting the absence of negative background samples in the training corpus.
+
+\section{System Architecture and Deployment}
+Jananetra AI integrates its trained models inside a three-tier software architecture:
+\begin{itemize}
+    \item \textbf{Frontend:} React, TypeScript, Vite, Tailwind CSS, Framer Motion, and Recharts providing an animated landing page, authentication, live detection workbench (threshold sliders, tiling toggle, original vs.\ annotated comparison), model comparison, EigenCAM viewer, training center, analytics, and history.
+    \item \textbf{Application Backend:} Node.js, Express, TypeScript, Mongoose/MongoDB (persistent schemas for users, datasets, models, training experiments, analyses, and reports), JWT/bcrypt authentication, Helmet, rate limiting, Multer upload validation, and automated PDF/CSV report generation.
+    \item \textbf{ML Microservice:} Python FastAPI service exposing \texttt{/health}, \texttt{/models}, \texttt{/dataset/inspect}, \texttt{/training/*}, \texttt{/inference/image}, \texttt{/inference/video}, and \texttt{/explainability/generate}, loading the three verified \texttt{.pt} checkpoints strictly with \texttt{weights\_only=True}.
+\end{itemize}
+All deployed dashboard metrics synchronize directly from verified evaluation JSON files; when checkpoints or metrics are absent, the UI displays explicit \textit{awaiting\_weights} or \textit{Not evaluated} states rather than placeholder values.
+
+\section{Limitations and Future Work}
+Key limitations include: (1) single-dataset evaluation without cross-hatchery generalization tests; (2) no empty background/negative training images in \textit{PL-Detection}; (3) fixed 17-epoch training without ImageNet pretraining or threshold optimization on validation data; (4) absence of border attention masking in \textit{WindowSelfAttention}; and (5) video detection currently reports frame-level counts rather than tracked unique population totals. Future work will implement Hungarian matching with GIoU and auxiliary losses for \textit{RT-DETR-SwinDConv} ($Q \ge 300$), curate multi-hatchery negative background samples, add multi-object tracking (e.g., ByteTrack) for video deduplication, and deploy on GPU-backed cloud infrastructure.
+
+\section{Conclusion}
+We presented Jananetra AI, an end-to-end, scientifically audited post-larval shrimp detection and counting system. On 377 unseen \textit{PL-Detection} test images (13,578 ground-truth instances), the proposed \textit{YOLOv12-DualAttn} detector achieved \textbf{mAP@0.50 = 0.9462}, \textbf{mAP@0.50:0.95 = 0.6267}, and \textbf{Recall = 0.9844}, outperforming \textit{BaselineConvFPN} in localization accuracy and false-negative reduction while running inside a live React, Express/MongoDB, and FastAPI web application with EigenCAM explainability. Transparently reporting both gains and transformer under-convergence establishes a reproducible foundation for practical aquaculture computer vision research.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

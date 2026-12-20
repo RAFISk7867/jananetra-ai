@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+.pytest_cache/
+*.egg-info/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Node / Frontend / Express Server
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+server/node_modules/
+server/dist/
+notebooks/*.zip
+npm-debug.log*
+
+# Local Database
+database/*.db
+database/*.db-journal
+database/*.sqlite*
+
+# User Uploads, Inference Outputs & Large Weights
+uploads/*
+!uploads/.gitkeep
+results/*
+!results/.gitkeep
+models/checkpoints/*.pt
+models/checkpoints/*.pth
+models/checkpoints/*.onnx
+models/checkpoints/*.safetensors
+datasets/raw/*
+datasets/processed/*
+!datasets/.gitkeep
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
